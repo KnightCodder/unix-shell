@@ -1,131 +1,76 @@
 #include <stdio.h>
 #include <errno.h>
 #include <stdlib.h>
+#include "def.h"
+#include <unistd.h>
 
 void startingPrefix()
 {
     fflush(stdout);
-    printf("\rshell: $ ");
+    char *cwd=getcwd(NULL,0);
+    printf("\rshell:~%s$ ",cwd);
 }
 
 char* inpBuf;
 size_t inpBufLen;
+size_t inpBufCap;
 
 int takeinput()
 {
     inpBuf=NULL;
     inpBufLen=0;
     errno=0;
-    ssize_t r=getline(&inpBuf,&inpBufLen,stdin);
-    if (r==-1)
+    inpBufLen=getline(&inpBuf,&inpBufCap,stdin);
+    if (inpBufLen==-1)
     {
         if (errno==ENOMEM)
         {
             printf("unable to take input\n");
             return -1;
         }
+        return -2; //ctrl+d
     }
     return 0;
 }
 
-size_t *tokensl;
-size_t *tokensr;
-size_t tokenCount;
-
-char specialChar[] = {0,' ','"',39,'-','+','*','/','<','>','\n','\t'};
-int isSpecialChar(char c)
+void freespace()
 {
-    for (int i = 0; i < sizeof(specialChar)/sizeof(char); i++)
-    {
-        if (c==specialChar[i])return 1;
-    }
-    return 0;
-}
-
-char ignoreChar[] = {' ','\n','\t'};
-int isIgnoreChar(char c)
-{
-    for (int i = 0; i < sizeof(ignoreChar)/sizeof(char); i++)
-    {
-        if (c==ignoreChar[i])return 1;
-    }
-    return 0;
-}
-
-int tokenizer()
-{
-    tokensl=NULL;
-    tokensr=NULL;
-    tokenCount=0;
-    if (inpBuf[0]==0)return;
-    tokensl=malloc(inpBufLen * sizeof(size_t));
-    tokensr=malloc(inpBufLen * sizeof(size_t));
-
-    if (tokensl==NULL || tokensr==NULL)
-    {
-        printf("malloc failed\n");
-        return -1;
-    }
-
-    for(int i=0;i<inpBufLen;i++)
-    {
-        if (inpBuf[i]==0)break;
-        if (isIgnoreChar(inpBuf[i]))continue;
-
-        tokensl[tokenCount]=i;
-        if (isSpecialChar(inpBuf[i])) tokensr[tokenCount]=i;
-        else
-        {
-            for (;i < inpBufLen; i++)
-            {
-                if (isSpecialChar(inpBuf[i+1]))
-                {
-                    tokensr[tokenCount]=i;
-                    break;
-                }
-            }
-        }
-        tokenCount++;
-    }
-    return 0;
+    free(inpBuf);
 }
 
 void exiterr()
 {
-    free(inpBuf);
-    free(tokensl);
-    free(tokensr);
-    exit(0);
+    freespace();
+    exit(1);
 }
+
+extern int command(int l,int r);
+
 int main(int argc, char** argv)
 {
     while(1)
     {
         startingPrefix();
+
         int r=takeinput();
         if (r==-1) exiterr();
-        
-        r=tokenizer();
-        if (r==-1) exiterr();
+        if (r==-2) break;
 
+        r=command(0,inpBufLen-1);
 
-        printf("number of tokens: %ld\n",tokenCount);
-        for (int i = 0; i < tokenCount; i++)
+        if (r==EXIT)break;
+        else if (r==INVALID)
         {
-            printf("`");
-            for (int j = tokensl[i]; j <= tokensr[i]; j++)
-            {
-                printf("%c",inpBuf[j]);
-            }
-            printf("`");
-            printf(" ");
+            printf("Invalid command\n");
         }
-        printf("\n");
+        else if (r==ERROR)
+        {
+            perror("error");
+        }
 
-        free(inpBuf);
-        free(tokensl);
-        free(tokensr);
+        freespace();
     }
 
+    freespace();
     return 0;
 }
